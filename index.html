@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where does the slide go? | EPIC Computational Pathology</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="demo-data.js"></script>
+  <script defer src="tissue.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <span class="brand"><span class="slide-mark" aria-hidden="true"></span> EPIC <span class="brand-divider"></span> Computational pathology</span>
+      <button type="button" class="text-button" data-action="credits">Credits <span aria-hidden="true">↗</span></button>
+    </header>
+    <main id="walkthrough">
+      <header class="hero">
+        <h1>Where does the slide go?</h1>
+        <p>What can a researcher see at the central server?</p>
+      </header>
+      <nav id="stage-index" class="stage-index" aria-label="Walkthrough stages"></nav>
+      <div id="stage"></div>
+    </main>
+    <main id="credits" hidden></main>
+    <p id="announcement" class="sr-only" role="status" aria-atomic="true"></p>
+    <noscript>Enable JavaScript to compare how the two approaches handle slides, labels and model updates.</noscript>
+  </div>
+</body>
+</html>
