@@ -1,8 +1,17 @@
 const demoData = {
   hospitals: [
-    { name: "Hospital A", slide: "A-01", change: 2, units: 1 },
-    { name: "Hospital B", slide: "B-01", change: 4, units: 2 },
-    { name: "Hospital C", slide: "C-01", change: 6, units: 1 },
+    { name: "Hospital A", change: 2, units: 1, slides: [
+      { id: "A-01", diagnosis: "Tumor present", description: "Pink tissue with a dense purple patch on the right" },
+      { id: "A-02", diagnosis: "No tumor", description: "Pink tissue with a lighter, more evenly spaced pattern" },
+    ] },
+    { name: "Hospital B", change: 4, units: 2, slides: [
+      { id: "B-01", diagnosis: "No tumor", description: "A long, light pink section with two gaps" },
+      { id: "B-02", diagnosis: "Tumor present", description: "A long pink section with a darker band on the left" },
+    ] },
+    { name: "Hospital C", change: 6, units: 1, slides: [
+      { id: "C-01", diagnosis: "Tumor present", description: "Two purple-pink tissue fragments with a dense patch at the top" },
+      { id: "C-02", diagnosis: "Tumor present", description: "Two purple-pink tissue fragments with a dense patch at the bottom" },
+    ] },
   ],
   trainingTiles: [
     { col: 3, row: 1, label: "Tumor present", feature: "Closely spaced nuclei" },
@@ -26,14 +35,13 @@ const demoData = {
       title: "Prepare the slides",
       index: "Prepare slides",
       action: "Inspect central server",
-      alternate: "Inspect Hospital A",
+      alternate: "Browse hospital slides",
       left: "Researchers scan a thin section of tissue to make a whole-slide image. They divide the image into smaller squares called tiles. Here, a pathologist marks tiles or regions for training. [SRC1]",
       right: "In multiple-instance learning (MIL), the tiles from one slide form a bag. A positive bag means at least one tile contains tumor. The slide diagnosis leaves open which tile contains it. [SRC2]",
       risk: "Pooling patient images and their diagnoses from multiple institutions means that data has to leave the hospital it came from.",
       approach: "Each hospital keeps its own slides and trains on the diagnosis for the whole slide. [SRC2] [SRC3]",
       detailTitle: "How do researchers prepare the tiles?",
       detail: "The slides are broken down into tiles, scaled consistently, and separated into training, validation and test sets. All slides and tiles from a single patient go into the same set. Coudray et al. used 512 by 512 pixel tiles and discarded tiles with more than 50% background. [SRC1] [SRC2]",
-      inventories: ["Slides and training labels from Hospitals A, B and C.", "Initial shared model. The server has received no slides or diagnoses."],
     },
     {
       title: "Extract features from tiles",
@@ -46,7 +54,6 @@ const demoData = {
       approach: "The tile images and their features stay at Hospital A. Using the slide diagnosis saves the pathologist from annotating each tile. [SRC2] [SRC3]",
       detailTitle: "What can the model learn from a slide label?",
       detail: "A slide diagnosis tells the model a tumor is present and gives it less precise feedback about where to look. A CNN can extract features in either approach. Where training takes place and how the slides are labeled are separate design choices. [SRC2] [SRC3]",
-      inventories: ["Slide copies, tile annotations and extracted features.", "Initial shared model. Tile images, labels and features stay at the hospitals."],
     },
     {
       title: "Train the model",
@@ -60,7 +67,6 @@ const demoData = {
       residual: "Shared updates can still reveal information about the slides used in training. [SRC7]",
       detailTitle: "How does the server combine the updates?",
       detail: "Secure aggregation uses cryptography to keep individual hospital updates hidden. Differential privacy bounds each patient’s contribution and adds carefully calibrated noise. To make a privacy guarantee, researchers must define whose data is protected and track the privacy budget over repeated rounds. The three hospitals are an example. A deployment would also need to set a minimum number of participants. Training at each hospital takes computing power and repeated communication. Differences in staining and scanners can complicate training, and adding noise can make the model less accurate. [SRC3] [SRC4] [SRC5] [SRC6]",
-      initial: ["Pooled slides, pathologists’ annotations and the initial CNN.", "Initial global model. Each hospital keeps its slides and diagnoses."],
       protectedInventory: "Global model and combined update with safeguards",
       comparisonInventory: "Global model, individual hospital updates and their weighted average",
       leftSteps: [
@@ -89,7 +95,6 @@ const demoData = {
       approach: "In our design, the hospital runs the shared model on its own slides. The reviewer can check the regions the model flagged. The hospital keeps the slide, heatmap and result.",
       detailTitle: "What do the tile scores tell us?",
       detail: "We chose the scores, the cutoff and the averaging rules to show how the two approaches combine tile results. The scores are examples for the demo. The hospital decides who can open the report, and the model helps the reviewer decide which regions to look at.",
-      inventories: ["Trained CNN and the held-out slide.", "Trained shared model. The hospital keeps the slide, heatmap and result."],
     },
   ],
   recap: {

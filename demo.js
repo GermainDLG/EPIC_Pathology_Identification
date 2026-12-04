@@ -13,7 +13,7 @@ let states = freshStates();
 
 function freshStates() {
   return [
-    { server: false, detail: false },
+    { server: false, hospital: 0, slide: 0, detail: false },
     { tile: 0, inspected: false, detail: false },
     { phase: 0, running: false, inspector: false, protected: true, detail: false },
     { revealed: false, regions: false, tile: 0, detail: false },
@@ -44,10 +44,10 @@ function canvas(kind, tile, description) {
   return `<canvas data-tissue="${kind}"${crop} width="${tile ? 200 : 600}" height="${tile ? 200 : 400}" ${semantics}></canvas>`;
 }
 
-function slide({ kind = "train", overlay = "", grid = true, bag = false } = {}) {
-  const description = kind === "train"
-    ? "A-01 synthetic pink tissue section with a dense purple region to the right of center"
-    : "A-TEST synthetic tissue section with a hooked lower lobe and a dense region near the center";
+function slide({ kind = "A-01", description, overlay = "", grid = true, bag = false } = {}) {
+  description ??= kind === "test"
+    ? "A-TEST synthetic tissue section with a hooked lower lobe and a dense region near the center"
+    : "A-01 synthetic pink tissue section with a dense purple region to the right of center";
   return `<div class="glass ${bag ? "bag" : ""}">${canvas(kind, null, description)}
     ${grid ? `<div class="tile-grid">${overlay}</div>` : ""}</div>`;
 }
@@ -58,7 +58,11 @@ function sites(content) {
 }
 
 function miniSlide(code) {
-  return `<span class="mini-slide">${canvas("train")}<span>${code}</span></span>`;
+  return `<span class="mini-slide">${canvas(code)}<span>${code}</span></span>`;
+}
+
+function siteSlides(site) {
+  return site.slides.map(({ id }) => miniSlide(id)).join("");
 }
 
 function movingTokens(content) {
@@ -67,15 +71,11 @@ function movingTokens(content) {
 }
 
 function server(content) {
-  return `<div class="server"><strong>Central research server</strong><div>${content}</div></div>`;
+  return `<div class="server"><strong>Central research server</strong>${content}</div>`;
 }
 
 function diagram(location, content, label = "") {
   return `<div class="diagram"><div class="diagram-header"><span class="location">${location}</span>${label ? `<span>${label}</span>` : ""}</div>${content}</div>`;
-}
-
-function inventory(content) {
-  return `<p class="inventory"><strong>At the central server</strong> ${content}</p>`;
 }
 
 function panel(side, figure, stage) {
@@ -89,31 +89,37 @@ function panel(side, figure, stage) {
   </section>`;
 }
 
-function preparePanel(side, stage, state) {
+function preparePanel(side, _stage, state) {
   const left = side === 0;
-  const hospitals = sites((site) => miniSlide(site.slide));
-  const initialServer = server(left ? "Waiting for slides and training labels" : "Initial shared model");
   if (state.server) {
-    const copies = demoData.hospitals.map((site) => miniSlide(site.slide)).join("");
-    const transfer = left ? "↓ Slides and training labels go to the server" : "The hospitals keep their slides and diagnoses";
-    return diagram("Central research server", `<div class="map prep-map">
-      ${hospitals}<div class="transfer ${left ? "copies" : ""}">${transfer}${left ? movingTokens((site) => `${miniSlide(site.slide)} + label`) : ""}</div>
-      ${server(left ? `<div class="server-copies">${copies}<span class="tag">Training labels</span></div>` : "Initial shared model")}
-    </div>${inventory(stage.inventories[side])}`, demoData.syntheticCaption);
+    const copies = demoData.hospitals.map((site) =>
+      `<div class="copy-group">${site.slides.map(({ id, diagnosis }) =>
+        `<div class="slide-copy">${miniSlide(id)}<span class="tag">${diagnosis}</span></div>`).join("")}</div>`).join("");
+    const transfer = left ? "↓ Each hospital sends copies of its slides and training labels." : "Each hospital keeps its own slides and diagnoses.";
+    return diagram(left ? "Centralized data collection" : "Local data storage", `<div class="map prep-map">
+      ${sites(siteSlides)}
+      <p class="prep-transfer">${transfer}</p>
+      ${server(left ? `<div class="received-slides">${copies}</div>` : '<p>Initial shared model. The server receives no slides or diagnoses.</p>')}
+    </div>`, demoData.syntheticCaption);
   }
 
-  const selected = demoData.trainingTiles[0];
-  const selection = `<span class="tile-marker" style="${tilePosition(selected)}">${coord(selected)}</span>`;
+  const hospital = demoData.hospitals[state.hospital];
+  const selected = hospital.slides[state.slide];
+  const hospitalButtons = demoData.hospitals.map((site, index) =>
+    button(site.name, "select-hospital", { css: "hospital-choice", key: `hospital-${side}-${index}`, pressed: index === state.hospital, value: index })).join("");
+  const slideButtons = hospital.slides.map(({ id }, index) =>
+    button(miniSlide(id), "select-slide", { css: "slide-choice", key: `slide-${side}-${index}`, pressed: index === state.slide, value: index })).join("");
   const label = left ? "Slide label" : "Bag label";
-  return diagram("Hospital A", `<div class="prepare-body">
+  return diagram(hospital.name, `<div class="prepare-body">
     <div class="slide-example">
-      <div class="slide-and-crop">${slide({ overlay: selection, bag: !left })}
-        <div class="inset">${canvas("train", selected, `Magnified tile ${coord(selected)}, crowded purple nuclei`)}<span>Tile ${coord(selected)}</span></div>
-      </div>
-      <div class="slide-label"><strong>A-01</strong><span class="tag">${label} · Tumor present</span></div>
+      ${slide({ kind: selected.id, description: `${selected.id}. ${selected.description}`, bag: !left })}
+      <div class="slide-label"><strong>${selected.id}</strong><span class="tag">${label} · ${selected.diagnosis}</span></div>
     </div>
-    <div class="map overview-map">${hospitals}${initialServer}</div>
-    </div>${inventory(left ? "The server has yet to receive any slides." : stage.inventories[side])}`, demoData.syntheticCaption);
+    <div class="hospital-browser">
+      <div class="sites" role="group" aria-label="Choose a hospital">${hospitalButtons}</div>
+      <div class="slide-options" role="group" aria-label="Choose a slide from ${hospital.name}">${slideButtons}</div>
+    </div>
+    </div>`, demoData.syntheticCaption);
 }
 
 function featurePanel(side, stage, state) {
@@ -122,7 +128,7 @@ function featurePanel(side, stage, state) {
   const overlay = demoData.trainingTiles.map((tile, index) =>
     `<button type="button" class="tile-marker tile-choice" style="${tilePosition(tile)}" data-action="feature-tile" data-value="${index}" data-key="feature-${side}-${index}" aria-label="Inspect tile ${coord(tile)} in ${left ? "Centralized CNN" : "Federated MIL"}" aria-pressed="${state.inspected && index === state.tile}">${coord(tile)}</button>`).join("");
   const extraction = state.inspected ? `<div class="feature-strip">
-    <div>${canvas("train", selected, `Magnified tile ${coord(selected)}`)}<span>Tile ${coord(selected)}</span></div>
+    <div>${canvas("A-01", selected, `Magnified tile ${coord(selected)}`)}<span>Tile ${coord(selected)}</span></div>
     <div>${canvas("filter", selected, "Example of a convolutional filter picking out cell boundaries")}<span>Filter response</span></div>
     <div class="feature-summary"><strong>Patterns in this tile</strong><span>${selected.feature}</span></div>
   </div><div class="tile-label">${left ? `<span class="tag">Pathologist’s label: ${selected.label}</span>` :
@@ -131,7 +137,7 @@ function featurePanel(side, stage, state) {
   return diagram(left ? "Central research server" : "Hospital A", `<div class="features-body">
     <div class="feature-slide">${slide({ overlay, bag: !left })}<div class="slide-label"><strong>A-01</strong> ${left ? "Tiles" : "Bag of tiles"}</div></div>
     <div class="extraction">${extraction}</div>
-    </div>${inventory(stage.inventories[side])}`, demoData.syntheticCaption);
+    </div>`, demoData.syntheticCaption);
 }
 
 function signed(number) {
@@ -147,18 +153,17 @@ function weightedChange() {
 function trainPanel(side, stage, state) {
   const { phase, protected: protectedView } = state;
   const left = side === 0;
-  const { initial, protectedInventory, comparisonInventory } = stage;
   const { protectedChange } = demoData;
   if (left) {
     const flow = ["Labeled tiles ready", "Labeled tiles go into the CNN", "Low tumor score. Pathologist’s label: tumor present.", "Training changes weight w to w′", "Updated CNN weight: w′"];
     return diagram("Central research server", `<div class="map training-map">
-      ${sites((site) => miniSlide(site.slide))}
+      ${sites(siteSlides)}
       <div class="transfer">↓ Slides and annotations for training
         ${state.running && phase === 1 ? '<span class="transfer-token" style="--lane:0" aria-hidden="true">Batch of labeled tiles</span>' : ""}
       </div>
-      ${server(`<div class="server-copies">${demoData.hospitals.map((site) => miniSlide(site.slide)).join("")}<span class="model-token ${phase === 2 ? "mismatch" : ""}">${flow[phase]}</span></div>`)}
+      <div class="server-copies">${demoData.hospitals.map(siteSlides).join("")}<span class="model-token ${phase === 2 ? "mismatch" : ""}">${flow[phase]}</span></div>
       <p class="step-line">${stage.leftSteps[phase]}</p>
-    </div>${inventory(phase === 4 ? "Pooled slides, pathologists’ annotations and the updated CNN." : initial[0])}`);
+    </div>`);
   }
 
   const transfer = ["Ready for a round of training", "↑ Copies of the current model go to the hospitals", "Hospitals compare their predictions with the slide diagnoses",
@@ -167,14 +172,14 @@ function trainPanel(side, stage, state) {
     ? `Global model. Combined update: ${signed(protectedChange)} (example)`
     : `Global model. Weighted average: ${signed(weightedChange())}`;
   return diagram("Hospitals A, B and C", `<div class="map training-map">
-    ${sites((site) => `${miniSlide(site.slide)}${phase > 0 ? `<span class="local-model">${phase === 1 ? "Model copy" : phase === 4 ? "Revised model" : "Local update"}${phase === 2 ? ` [${signed(site.change)}]` : ""}</span>` : ""}`)}
+    ${sites((site) => `${siteSlides(site)}${phase > 0 ? `<span class="local-model">${phase === 1 ? "Model copy" : phase === 4 ? "Revised model" : "Local update"}${phase === 2 ? ` [${signed(site.change)}]` : ""}</span>` : ""}`)}
     <div class="transfer" data-phase="${phase}">${transfer[phase]}
       ${state.running && [1, 3, 4].includes(phase) ? movingTokens((site) => phase === 3 ?
         (protectedView ? "[Protected]" : `[${signed(site.change)}]`) : "Model copy") : ""}
     </div>
     ${server(`<span class="model-token">${model}</span>`)}
     <p class="step-line">${stage.rightSteps[phase]}</p>
-  </div>${inventory(phase === 4 ? (protectedView ? protectedInventory : comparisonInventory) : initial[1])}`);
+  </div>`);
 }
 
 function visibilityTray(state) {
@@ -226,11 +231,10 @@ function resultPanel(side, stage, state) {
     <strong>${score >= demoData.threshold ? "Flag for tumor review" : "Below the cutoff for review"}</strong>
     <span>Review cutoff: ${demoData.threshold.toFixed(2)} · Selected tile: ${coord(top[state.tile])}</span>
   </div>` : '<p class="diagram-hint">The trained model will score this slide, which was set aside during training.</p>';
-  const centralInventory = left && state.revealed ? "Trained CNN, test slide, heatmap and review result." : stage.inventories[side];
   return diagram(left ? "Central research server" : "Hospital A", `<div class="result-body">
     <div class="result-slide">${slide({ kind: "test", overlay })}<div class="slide-label"><strong>A-TEST</strong> ${demoData.syntheticCaption}</div></div>
     ${summary}
-  </div>${inventory(centralInventory)}`, "Held-out slide with example scores");
+  </div>`, "Held-out slide with example scores");
 }
 
 function optionalDetail(stage, state) {
@@ -432,7 +436,9 @@ function primaryAction() {
   }
   if (activeStage === 0) {
     state.server = !state.server;
-    announce(state.server ? demoData.stages[0].inventories.join(" ") : "Both diagrams show slide A-01 at Hospital A.");
+    announce(state.server
+      ? "The centralized server receives slides and diagnoses from all three hospitals. The federated server receives no slides or diagnoses."
+      : "Both diagrams show the selected hospital slide.");
   }
   if (activeStage === 1) {
     if (state.inspected) state.tile = (state.tile + 1) % demoData.trainingTiles.length;
@@ -476,6 +482,18 @@ document.addEventListener("click", (event) => {
       states = freshStates();
       goTo(0);
       return;
+    case "select-hospital":
+      if (state.hospital === Number(value)) return;
+      state.hospital = Number(value);
+      state.slide = 0;
+      announce(`Both diagrams show slides from ${demoData.hospitals[state.hospital].name}.`);
+      break;
+    case "select-slide": {
+      state.slide = Number(value);
+      const { id, diagnosis } = demoData.hospitals[state.hospital].slides[state.slide];
+      announce(`Both diagrams show slide ${id}. The diagnosis is ${diagnosis.toLowerCase()}.`);
+      break;
+    }
     case "feature-tile":
       state.tile = Number(value);
       state.inspected = true;
